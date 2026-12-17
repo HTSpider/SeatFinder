@@ -1,1 +1,12 @@
-{ "addons": { "seatfinder@htspider": { "updates": [] } } }
+{
+  "addons": {
+    "seatfinder@htspider": {
+      "updates": [
+        {
+          "version": "1.5.0",
+          "update_link": "https://github.com/HTSpider/SeatFinder/releases/download/v1.5.0/seatfinder-1.5.0.xpi"
+        }
+      ]
+    }
+  }
+}

@@ -27,7 +27,7 @@ const TOD = [
 ];
 
 const S = {
-  settings: { area: 'town', party: 2, skipFront: 0, zone: 'any', side: 'centre' },
+  settings: { area: 'town', party: 2, skipFront: 0, zone: 'any', side: 'centre', onlyFits: false },
   films: new Map(),        // film key -> film
   loaded: new Set(),       // "chain:id|YYYY-MM-DD" already fetched
   loadRun: 0, loading: false, sitesChanged: false,
@@ -203,7 +203,7 @@ function verdict(s) {
   s.busy = seats ? taken / seats : 0;
   if (a.fits && !a.fitsPref) {
     const b = a.best.seats;
-    return { cls: 'near', text: `Not ${ZONE_WORD[S.settings.zone]}`, sub: `Closest: row ${a.best.row}, ${b[0]}${b.length > 1 ? '–' + b[b.length - 1] : ''}` };
+    return { cls: 'near', text: rowsWord(a.best.depth), sub: `Row ${a.best.row}, ${b[0]}${b.length > 1 ? '–' + b[b.length - 1] : ''}` };
   }
   if (a.fits) {
     const b = a.best.seats;
@@ -436,6 +436,8 @@ function renderSteps() {
 }
 
 const ZONE_WORD = { any: '', front: 'near the front', middle: 'in the middle', back: 'at the back' };
+// Where a block of seats actually is, in plain words.
+const rowsWord = d => d < 0.34 ? 'Front rows' : d < 0.67 ? 'Middle rows' : 'Back rows';
 const pref = () => ({ zone: S.settings.zone, side: S.settings.side });
 
 // "Where do you like to sit?": rows (front / middle / back) and side (centre / aisle).
@@ -502,7 +504,11 @@ function renderResults() {
     el('h2', {}, `${fmtDay(S.pick.day)}${tod.id === 'any' ? '' : ' · ' + tod.label}`),
     el('span', { class: 'sub' }, pend ? `Checking ${pend} seat map${pend === 1 ? '' : 's'}… · ` : '',
       el('b', {}, String(fits)), ` of ${list.length} have ${n} seat${n === 1 ? '' : 's'} together${S.settings.zone === 'any' ? '' : ' ' + ZONE_WORD[S.settings.zone]}`),
-    el('span', { class: 'key' }, el('i', { class: 'k fit' }), 'Fits', el('i', { class: 'k near' }), 'Fits elsewhere', el('i', { class: 'k nofit' }), "Doesn't fit")));
+    el('span', { class: 'key' }, el('i', { class: 'k fit' }), 'Fits', el('i', { class: 'k near' }), 'Fits elsewhere',
+      S.settings.onlyFits ? null : [el('i', { class: 'k nofit' }), "Doesn't fit"],
+      el('label', { class: 'switch' },
+        el('input', { type: 'checkbox', checked: S.settings.onlyFits, onchange: e => { S.settings.onlyFits = e.target.checked; save(); renderResults(); } }),
+        el('span', { class: 'track' }), 'Only times that fit'))));
 
   if (!list.length) { box.append(el('div', { class: 'pick-first' }, el('b', {}, 'No times then'), 'Try another time of day.')); return; }
   if (!fits && !pend) box.append(el('div', { class: 'pick-first slim' }, el('b', {}, `No showings with ${n} together`), 'Try another time or day, or change where you like to sit.'));
@@ -516,7 +522,11 @@ function renderResults() {
   }
   const order = [...groups.values()].sort((A, B) => B.filter(x => x.v.cls === 'fit').length - A.filter(x => x.v.cls === 'fit').length
     || cinemaOf(A[0].s).name.localeCompare(cinemaOf(B[0].s).name));
-  for (const g of order) {
+  let hidden = 0;
+  for (const all of order) {
+    const g = S.settings.onlyFits ? all.filter(x => x.v.cls !== 'nofit') : all;
+    hidden += all.length - g.length;
+    if (!g.length) continue;
     const s0 = g[0].s, c = cinemaOf(s0);
     const gf = g.filter(x => x.v.cls === 'fit').length;
     const tiles = el('div', { class: 'tiles' }, g.sort((A, B) => SF.dayMinutes(A.s.time) - SF.dayMinutes(B.s.time)).map(x => tile(x.s, x.v)));
@@ -524,10 +534,12 @@ function renderResults() {
     box.append(el('section', { class: 'cinema-block' },
       el('div', { class: 'cinema-head', style: `--c:${CHAINS[s0.chain].color}` },
         el('span', { class: 'cdot' }), el('b', {}, `${CHAINS[s0.chain].name} ${c.name}`),
-        el('span', { class: 'sub' }, `${gf} of ${g.length} fit`)),
+        el('span', { class: 'sub' }, `${gf} of ${all.length} fit`)),
       tiles,
       open ? detail(open.s, open.v) : null));
   }
+  if (hidden) box.append(el('div', { class: 'hidden-note' }, `${hidden} time${hidden === 1 ? '' : 's'} without ${n} seats together hidden · `,
+    el('button', { type: 'button', class: 'toggle-link', onclick: () => { S.settings.onlyFits = false; save(); renderResults(); } }, 'Show them')));
 }
 
 function tile(s, v) {
@@ -554,7 +566,7 @@ function detail(s, v) {
     el('div', { class: 'd-info' }, s.screen ? el('span', {}, s.screen) : null, s.tags.map(t => el('span', { class: 'tag' }, t))),
     el('div', { class: 'd-verdict' }, v.text),
     a ? el('p', { class: 'more-sum' }, a.fits && a.best
-      ? [a.fitsPref ? `Best spot for ${S.settings.party}: ` : `Nothing ${ZONE_WORD[S.settings.zone]}. Closest: `, el('b', {}, `row ${a.best.row}, seats ${a.best.seats.join(', ')}`)]
+      ? [a.fitsPref ? `Best spot for ${S.settings.party}: ` : `${rowsWord(a.best.depth)} only. Best there: `, el('b', {}, `row ${a.best.row}, seats ${a.best.seats.join(', ')}`)]
       : ['Most seats together: ', el('b', {}, String(a.max)), a.maxRow ? ` (row ${a.maxRow})` : '']) : null,
     s.grid ? el('div', { class: 'busy' }, `${Math.round(s.busy * 100)}% full · ${a ? a.free : 0} seats free`, el('div', { class: 'bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` }))) : null,
     el('a', { class: 'btn primary', href: s.url, target: '_blank', rel: 'noopener' }, `Book at ${CHAINS[s.chain].name}`, el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svgPath('M7 17 17 7M9 7h8v8'))),

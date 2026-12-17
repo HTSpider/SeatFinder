@@ -342,3 +342,14 @@ main { min-height: 70vh; }
   .cinema-block { padding: 10px; }
   .film-top { grid-template-columns: 84px 1fr; gap: 14px; }
 }
+
+/* "Only times that fit" switch */
+.switch { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; user-select: none; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .track { width: 34px; height: 20px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); position: relative; transition: background .2s; }
+.switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease), background .2s; }
+.switch input:checked + .track { background: var(--good); border-color: var(--good); }
+.switch input:checked + .track::after { transform: translateX(14px); background: #fff; }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch:hover { color: var(--text); }
+.hidden-note { text-align: center; color: var(--faint); font-size: 13px; margin: 6px 0 12px; }

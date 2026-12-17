@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SeatFinder – Manchester cinemas",
   "short_name": "SeatFinder",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Pick a date and how many of you are going. SeatFinder checks Vue, Odeon and Cineworld around Manchester and shows every showing with that many seats together.",
   "action": {
     "default_title": "Open SeatFinder",

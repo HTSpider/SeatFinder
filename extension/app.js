@@ -359,7 +359,7 @@ function renderFilm(v, key) {
   }
   if (S.pick.film !== key) { S.pick = { film: key, day: null, tod: 'any' }; S.open = null; S.showNoFit = false; }
   v.append(el('section', { class: 'film-hero', id: 'filmHead' }, filmHead(f)));
-  v.append(el('div', { class: 'wrap' }, el('div', { class: 'book' }, el('aside', { class: 'steps', id: 'steps' }), el('section', { id: 'results' }))));
+  v.append(el('div', { class: 'wrap wide' }, el('div', { class: 'book' }, el('aside', { class: 'steps', id: 'steps' }), el('section', { id: 'results' }))));
   renderSteps();
   renderResults();
   scrollTo(0, 0);
@@ -369,7 +369,7 @@ function renderHeadIfMissing() { }
 function filmHead(f) {
   return [
     el('div', { class: 'hero-bg' + (f.banner ? '' : ' blur'), style: `background-image:url("${f.banner || f.poster || ''}")` }),
-    el('div', { class: 'wrap' },
+    el('div', { class: 'wrap wide' },
       el('a', { class: 'back', href: '#/' }, '← All films'),
       el('div', { class: 'film-top' },
         el('div', { class: 'fposter' }, f.poster ? el('img', { src: f.poster, alt: '' }) : genPoster(f)),
@@ -479,7 +479,9 @@ function currentShows() {
 let resultsTimer = null;
 function renderResultsSoon() { if (!resultsTimer) resultsTimer = setTimeout(() => { resultsTimer = null; renderResults(); }, 200); }
 
-const seenSlots = new Set();
+// Results: one block per cinema, each a grid of compact time tiles (like a cinema's own listings).
+// Clicking a tile opens its seat map underneath that cinema's tiles.
+const seenTiles = new Set();
 function renderResults() {
   const box = $('#results');
   if (!box) return;
@@ -493,63 +495,78 @@ function renderResults() {
   const tod = TOD.find(t => t.id === S.pick.tod);
   const n = S.settings.party;
   const vs = list.map(s => ({ s, v: verdict(s) }));
-  const fits = vs.filter(x => x.v.cls === 'fit');
-  const pend = vs.filter(x => x.v.cls === 'pending');
-  const no = vs.filter(x => x.v.cls === 'nofit');
-  const near = vs.filter(x => x.v.cls === 'near');
+  const fits = vs.filter(x => x.v.cls === 'fit').length;
+  const pend = vs.filter(x => x.v.cls === 'pending').length;
 
   box.append(el('div', { class: 'results-head' },
     el('h2', {}, `${fmtDay(S.pick.day)}${tod.id === 'any' ? '' : ' · ' + tod.label}`),
-    el('span', { class: 'sub' }, pend.length ? `Checking ${pend.length} seat map${pend.length === 1 ? '' : 's'}…` : '',
-      !pend.length ? [el('b', {}, String(fits.length)), ` of ${list.length} have ${n} seat${n === 1 ? '' : 's'} together${S.settings.zone === 'any' ? '' : ' ' + ZONE_WORD[S.settings.zone]}`] : null)));
+    el('span', { class: 'sub' }, pend ? `Checking ${pend} seat map${pend === 1 ? '' : 's'}… · ` : '',
+      el('b', {}, String(fits)), ` of ${list.length} have ${n} seat${n === 1 ? '' : 's'} together${S.settings.zone === 'any' ? '' : ' ' + ZONE_WORD[S.settings.zone]}`),
+    el('span', { class: 'key' }, el('i', { class: 'k fit' }), 'Fits', el('i', { class: 'k near' }), 'Fits elsewhere', el('i', { class: 'k nofit' }), "Doesn't fit")));
 
   if (!list.length) { box.append(el('div', { class: 'pick-first' }, el('b', {}, 'No times then'), 'Try another time of day.')); return; }
-  [...fits, ...pend].sort((a, b) => SF.dayMinutes(a.s.time) - SF.dayMinutes(b.s.time)).forEach(x => box.append(slot(x.s, x.v)));
-  if (near.length) {
-    box.append(el('div', { class: 'divider' }, `${near.length} fit${near.length === 1 ? 's' : ''} you, but not ${ZONE_WORD[S.settings.zone]}`));
-    near.forEach(x => box.append(slot(x.s, x.v)));
+  if (!fits && !pend) box.append(el('div', { class: 'pick-first slim' }, el('b', {}, `No showings with ${n} together`), 'Try another time or day, or change where you like to sit.'));
+
+  // Group by cinema: the cinemas with the most matches first.
+  const groups = new Map();
+  for (const x of vs) {
+    const k = x.s.chain + ':' + x.s.cinemaId;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(x);
   }
-  if (!fits.length && !pend.length && !near.length) box.append(el('div', { class: 'pick-first', style: 'margin-bottom:12px' }, el('b', {}, `No showings with ${n} together`),
-    'Try another time or day, fewer rows skipped, or look at the nearest options below.'));
-  if (no.length) {
-    box.append(el('div', { class: 'divider' }, `${no.length} without ${n} together`));
-    if (S.showNoFit || (!fits.length && !pend.length && !near.length)) no.forEach(x => box.append(slot(x.s, x.v)));
-    else box.append(el('div', { style: 'text-align:center' }, el('button', { type: 'button', class: 'toggle-link', onclick: () => { S.showNoFit = true; renderResults(); } }, 'Show them')));
+  const order = [...groups.values()].sort((A, B) => B.filter(x => x.v.cls === 'fit').length - A.filter(x => x.v.cls === 'fit').length
+    || cinemaOf(A[0].s).name.localeCompare(cinemaOf(B[0].s).name));
+  for (const g of order) {
+    const s0 = g[0].s, c = cinemaOf(s0);
+    const gf = g.filter(x => x.v.cls === 'fit').length;
+    const tiles = el('div', { class: 'tiles' }, g.sort((A, B) => SF.dayMinutes(A.s.time) - SF.dayMinutes(B.s.time)).map(x => tile(x.s, x.v)));
+    const open = g.find(x => x.s.key === S.open);
+    box.append(el('section', { class: 'cinema-block' },
+      el('div', { class: 'cinema-head', style: `--c:${CHAINS[s0.chain].color}` },
+        el('span', { class: 'cdot' }), el('b', {}, `${CHAINS[s0.chain].name} ${c.name}`),
+        el('span', { class: 'sub' }, `${gf} of ${g.length} fit`)),
+      tiles,
+      open ? detail(open.s, open.v) : null));
   }
 }
 
-function slot(s, v) {
-  const c = cinemaOf(s);
+function tile(s, v) {
   const open = S.open === s.key;
-  const first = !seenSlots.has(s.key); seenSlots.add(s.key);
-  const node = el('article', { class: `slot ${v.cls}`, style: first ? '' : 'animation:none' },
-    el('button', { type: 'button', class: 'slot-main', 'aria-expanded': String(open), onclick: () => { S.open = open ? null : s.key; renderResults(); } },
-      el('div', { class: 'time' }, s.time, el('small', {}, s.endTime && s.endTime !== s.time ? 'ends ' + s.endTime : '')),
-      el('div', {},
-        el('div', { class: 'where', style: `--c:${CHAINS[s.chain].color}` }, el('span', { class: 'cdot' }), `${CHAINS[s.chain].name} ${c.name}`),
-        el('div', { class: 'info' }, s.screen ? el('span', {}, s.screen) : null, s.tags.map(t => el('span', { class: 'tag' }, t)),
-          s.grid ? el('span', { class: 'busy', title: `${Math.round(s.busy * 100)}% of seats taken` }, `${Math.round(s.busy * 100)}% full`, el('div', { class: 'bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` }))) : null)),
-      el('div', { class: 'verdict' }, v.text, v.sub ? el('small', {}, v.sub) : null)));
-  if (open) { const m = slotMore(s); if (S.openShown === s.key) m.style.animation = 'none'; S.openShown = s.key; node.append(m); }
-  return node;
+  const first = !seenTiles.has(s.key); seenTiles.add(s.key);
+  const short = v.cls === 'fit' && s.result ? (s.result.max >= 20 ? 'Plenty of seats' : `${s.result.max} together`) : v.text;
+  return el('button', { type: 'button', class: `tile ${v.cls}${open ? ' open' : ''}`, style: first ? '' : 'animation:none', 'aria-expanded': String(open),
+    title: [s.screen, ...s.tags, v.sub].filter(Boolean).join(' · '),
+    onclick: () => { S.open = open ? null : s.key; S.openShown = null; renderResults(); } },
+    el('span', { class: 't-time' }, s.time),
+    el('span', { class: 't-verdict' }, short),
+    el('span', { class: 't-meta' }, s.tags.length ? s.tags.slice(0, 2).map(shortTag).join(' · ') : (s.screen || '')),
+    s.grid ? el('span', { class: 't-bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` })) : el('span', { class: 't-bar', style: 'visibility:hidden' }));
 }
+const shortTag = t => t.replace(/ultra lux and lux/i, 'Lux').replace(/infinity vision/i, 'Infinity').replace(/dolby cinema/i, 'Dolby').replace(/recliners?/i, 'Recliner');
 
-function slotMore(s) {
-  const box = el('div', { class: 'slot-more' });
+function detail(s, v) {
   const a = s.grid ? SF.analyse(s.grid, S.settings.party, S.settings.skipFront, pref()) : null;
-  if (a) box.append(el('p', { class: 'more-sum' }, a.fits && a.best ? [a.fitsPref ? `Best spot for ${S.settings.party}: ` : `Nothing ${ZONE_WORD[S.settings.zone]}. Closest for ${S.settings.party}: `, el('b', {}, `row ${a.best.row}, seats ${a.best.seats.join(', ')}`), ` · ${a.free} seats free`]
-    : [`The most seats together is `, el('b', {}, String(a.max)), a.maxRow ? ` (row ${a.maxRow})` : '', ` · ${a.free} seats free`]));
-  if (s.grid) box.append(seatMap(s.grid, a));
-  box.append(el('div', { class: 'slot-actions' },
+  const node = el('div', { class: 'detail ' + v.cls });
+  if (S.openShown === s.key) node.style.animation = 'none';
+  S.openShown = s.key;
+  const side = el('div', { class: 'detail-side' },
+    el('div', { class: 'd-time' }, s.time, s.endTime && s.endTime !== s.time ? el('small', {}, 'ends ' + s.endTime) : null),
+    el('div', { class: 'd-info' }, s.screen ? el('span', {}, s.screen) : null, s.tags.map(t => el('span', { class: 'tag' }, t))),
+    el('div', { class: 'd-verdict' }, v.text),
+    a ? el('p', { class: 'more-sum' }, a.fits && a.best
+      ? [a.fitsPref ? `Best spot for ${S.settings.party}: ` : `Nothing ${ZONE_WORD[S.settings.zone]}. Closest: `, el('b', {}, `row ${a.best.row}, seats ${a.best.seats.join(', ')}`)]
+      : ['Most seats together: ', el('b', {}, String(a.max)), a.maxRow ? ` (row ${a.maxRow})` : '']) : null,
+    s.grid ? el('div', { class: 'busy' }, `${Math.round(s.busy * 100)}% full · ${a ? a.free : 0} seats free`, el('div', { class: 'bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` }))) : null,
     el('a', { class: 'btn primary', href: s.url, target: '_blank', rel: 'noopener' }, `Book at ${CHAINS[s.chain].name}`, el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svgPath('M7 17 17 7M9 7h8v8'))),
-    s.price ? el('span', { class: 'note' }, 'From ' + s.price) : null,
-    el('span', { class: 'note' }, 'Seats change fast; the booking page has the final say.')));
-  return box;
+    el('span', { class: 'note' }, (s.price ? 'From ' + s.price + ' · ' : '') + 'seats change fast; the booking page has the final say.'));
+  node.append(side, s.grid ? seatMap(s.grid, a) : el('div', { class: 'map nomap' }, s.pending ? 'Checking seats…' : 'No seat map for this one.'));
+  return node;
 }
 
 function seatMap(g, a) {
   const width = g.maxCol - g.minCol + 1;
-  const room = Math.min(720, innerWidth - (innerWidth <= 600 ? 110 : 520));
+  const rw = ($('#results') || document.body).clientWidth;
+  const room = Math.min(760, rw > 900 ? rw - 340 : rw - 60);
   const sz = Math.max(6, Math.min(16, Math.floor(room / width) - 2));
   const best = new Set(a && a.best ? a.best.cols.map(col => a.best.row + '|' + col) : []);
   const map = el('div', { class: 'map', style: `--sz:${sz}px` }, el('div', { class: 'screen' }, 'SCREEN'));

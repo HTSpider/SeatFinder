@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SeatFinder · Manchester</title>
+  <link rel="icon" href="icons/32.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="nav" id="nav">
+    <a class="brand" href="#/" aria-label="SeatFinder home">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="9" rx="3"/><rect x="7" y="7" width="18" height="8" rx="3" opacity=".55"/><rect x="7" y="22" width="3" height="4" rx="1"/><rect x="22" y="22" width="3" height="4" rx="1"/></svg></span>
+      <span class="brand-text">SeatFinder<small>Manchester</small></span>
+    </a>
+
+    <div class="area" role="radiogroup" aria-label="Where">
+      <button type="button" role="radio" data-area="town">Town<span class="lg"> centre</span></button>
+      <button type="button" role="radio" data-area="all"><span class="lg">Greater </span>Manchester</button>
+    </div>
+
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Search films" autocomplete="off" aria-label="Search films">
+    </label>
+
+    <div class="loadpill" id="loadPill" hidden><span class="spin" aria-hidden="true"></span><span id="loadText">Loading…</span></div>
+  </header>
+
+  <div class="banner-note" id="notes" aria-live="polite"></div>
+
+  <main id="view"></main>
+
+  <footer class="foot">
+    <span id="cinemaList"></span>
+    <span>Seats are read live from each cinema's own website. SeatFinder never books or holds anything.</span>
+  </footer>
+
+  <script src="core.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

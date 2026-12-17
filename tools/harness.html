@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- Dev only: runs the real app.html UI with a fake `chrome` object and made-up cinema data. -->
+<html><head><meta charset="utf-8"><title>SeatFinder harness</title></head>
+<body>
+<script>
+(function () {
+  const rnd = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(42);
+  const art = (n) => `/tools/art/${n}.svg`;
+  // id, title, runtime, how full, cert, genres, release offset (days), synopsis, has art
+  const films = [
+    ['F1', 'Avengers: Doomsday', 151, .92, '12A', ['Action', 'Sci-Fi'], -1, 'Heroes from three universes face their deadliest threat yet as Doctor Doom bends reality to his will.', 1],
+    ['F2', 'Dune: Part Three', 166, .55, '12A', ['Sci-Fi', 'Adventure'], -9, 'Paul Atreides, now emperor, must face the holy war he unleashed across the stars.', 2],
+    ['F3', 'Ebenezer', 112, .3, '15', ['Drama', 'Fantasy'], -20, 'A dark retelling of A Christmas Carol: one miser, three spirits, one night left.', 3],
+    ['F4', 'Focker-in-Law', 104, .2, '12A', ['Comedy'], -4, 'Greg is back, and this time his son is bringing home a fiancée.', 4],
+    ['F5', 'The Polar Express', 100, .45, 'U', ['Family', 'Animation'], -400, 'A doubting boy boards a magical train to the North Pole on Christmas Eve.', 5],
+    ['F6', 'Hexed', 98, .35, 'PG', ['Family', 'Animation'], -30, 'A young witch must undo a spell gone wrong before the whole town is turned into toads.', 0],
+    ['F7', 'Violent Night 2', 108, .6, '18', ['Action', 'Comedy'], -2, 'Santa returns for another very bad night.', 0]
+  ];
+  const times = ['10:15', '11:30', '12:40', '14:00', '15:30', '16:45', '17:45', '18:30', '19:15', '20:00', '21:30', '23:10', '00:15'];
+  const occ = {};
+  const iso = (off) => { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function grid(id, fill) { // Vue-shaped seat rows
+    const rows = [];
+    for (let r = 0; r < 12; r++) {
+      const label = String.fromCharCode(65 + r), cols = [];
+      for (let c = 0; c < 22; c++) {
+        if (c === 4 || c === 17) { cols.push(null); continue; }
+        const wb = r === 0 && c < 2;
+        cols.push({ columnIndex: 30 - c, name: wb ? label + '-WB' + c : label + (c + 1), seatStatus: wb ? 3 : (rnd() < fill ? 1 : 0), areaCategoryCode: r > 8 ? 'LUX' : 'STD' });
+      }
+      rows.push({ rowLabel: label, rowIndex: 20 - r, columns: cols });
+    }
+    return { result: { seatRows: rows } };
+  }
+  function vueFilms(cid, date) {
+    const dayN = new Date(date).getDate();
+    return { result: films.filter((f, fi) => (fi + dayN) % 6 !== 0).map(([id, t, rt, fill, cert, genres, rel, syn, a], fi) => ({
+      filmId: id, filmTitle: t, runningTime: String(rt), certificate: cert, genres, releaseDate: iso(rel) + 'T00:00:00', synopsisShort: syn,
+      cast: 'Actor One, Actor Two, Actor Three', posterImageSrc: a ? art('p' + a) : null, panelImageUrl: a ? art('b' + a) : null,
+      showingGroups: [{ date: date + 'T00:00:00', sessions: times.filter((_, i) => (i + fi + dayN + cid.length) % 3 !== 0).map((tm, i) => {
+        const sid = cid + id + date + i; occ[sid] = Math.min(.99, fill + (tm >= '17' ? .2 : -.1) * rnd());
+        return { sessionId: sid, bookingUrl: '/book/' + sid, startTime: date + 'T' + tm + ':00', endTime: date + 'T23:55:00', screenName: 'Screen ' + (i + 1),
+          isSoldOut: occ[sid] > .985, isBookingAvailable: true, formattedPrice: '£8.49', attributes: i % 4 === 0 ? [{ name: 'IMAX', shortName: 'IMAX' }] : i % 5 === 1 ? [{ name: 'Ultra Lux', shortName: 'Ultra Lux' }] : [] };
+      }) }]
+    })) };
+  }
+  function ocapiShowtimes(site, date) {
+    const showtimes = [];
+    films.forEach(([id, t, rt, fill], fi) => times.forEach((tm, i) => {
+      if ((i + fi + site.length) % 2) return;
+      const sid = site + '-' + id + date + i; occ[sid] = Math.min(.99, fill + .15 * rnd());
+      const [h, m] = tm.split(':').map(Number);
+      const d = new Date(date + 'T00:00:00Z'); d.setUTCHours(h < 5 ? h + 24 : h, m);
+      showtimes.push({ id: sid, schedule: { startsAt: d.toISOString(), endsAt: d.toISOString() }, isSoldOut: false, seatLayoutId: 'L' + (i % 3), filmId: id, screenId: 's' + i, attributeIds: i === 4 ? ['a1'] : [], isAllocatedSeating: true });
+    }));
+    return { showtimes, relatedData: { films: films.map(([id, t, rt, , , , , syn]) => ({ id, title: { text: t }, runtimeInMinutes: rt, shortSynopsis: { text: syn } })), attributes: [{ id: 'a1', name: { text: 'Dolby Cinema' } }], screens: times.map((_, i) => ({ id: 's' + i, name: { text: 'Screen ' + (i + 1) } })) } };
+  }
+  function ocapiLayout() {
+    const rows = [];
+    for (let r = 1; r <= 10; r++) rows.push({ number: r, label: String.fromCharCode(64 + r), seats: Array.from({ length: 20 }, (_, c) => ({ id: r + '_' + c, position: { columnNumber: c < 10 ? c : c + 2, rowNumber: r }, label: String(c + 1), rowLabel: String.fromCharCode(64 + r), type: r === 10 && c < 2 ? 'Wheelchair' : 'Normal' })) });
+    return { seatLayout: { areas: [{ name: { text: 'Standard' }, rows }] } };
+  }
+  function ocapiAvail(sid) {
+    const list = []; for (let r = 1; r <= 10; r++) for (let c = 0; c < 20; c++) list.push({ seatId: r + '_' + c, status: rnd() < (occ[sid] || .5) ? 'Sold' : 'Available' });
+    return { seatAvailabilities: list };
+  }
+  function answer(url) {
+    let m;
+    if (/showings\/cinemas$/.test(url)) return { result: [] };
+    if ((m = url.match(/cinemas\/(\d+)\/films\?showingDate=([\d-]+)/))) return vueFilms(m[1], m[2]);
+    if ((m = url.match(/Session\/\d+\/([^/]+)\/seats/))) return grid(m[1], occ[m[1]] || .5);
+    if (/\/sites$/.test(url)) return /odeon/.test(url)
+      ? { sites: [{ id: '856', name: { text: 'Great Northern' }, location: { latitude: 53.4773, longitude: -2.249 } }, { id: '955', name: { text: 'Trafford Centre' }, location: { latitude: 53.4667, longitude: -2.3487 } }] }
+      : { sites: [{ id: '051', name: { text: 'Didsbury' }, location: { latitude: 53.4098, longitude: -2.2183 } }, { id: '068', name: { text: 'Ashton Under Lyne' }, location: { latitude: 53.4895, longitude: -2.1095 } }] };
+    if ((m = url.match(/by-business-date\/([\d-]+)\?siteIds=(\d+)/))) return ocapiShowtimes(m[2], m[1]);
+    if (/seat-layout/.test(url)) return ocapiLayout();   // Odeon /seat-layout and Cineworld /seat-layouts/
+    if ((m = url.match(/showtimes\/([^/]+)\/seat-availability/))) return ocapiAvail(decodeURIComponent(m[1]));
+    return { __err: 'HTTP 404' };
+  }
+  const store = {};
+  let tabSeq = 1;
+  window.chrome = {
+    runtime: { getManifest: () => ({ host_permissions: [] }) },
+    permissions: { request: async () => true, contains: async () => true },
+    storage: { local: { get: async () => ({ ...store }), set: async (o) => Object.assign(store, o) } },
+    windows: { create: async () => ({ id: 1, tabs: [{ id: tabSeq++ }] }), remove: async () => { }, update: async () => { } },
+    tabs: { get: async (id) => ({ id, status: 'complete' }), update: async () => { }, create: async () => ({ id: tabSeq++ }), reload: async () => { }, remove: async () => { }, onUpdated: { addListener() { }, removeListener() { } } },
+    scripting: { executeScript: async ({ func, args }) => {
+      await new Promise(r => setTimeout(r, 60));
+      if (func.name === 'pageTokenReady') return [{ result: 'ready' }];
+      return [{ result: answer(args[0]) }];
+    } }
+  };
+})();
+</script>
+<script>
+// Pull in the real page body, styles and scripts (in the page's own order).
+fetch('/app.html').then(r => r.text()).then(async html => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.head.querySelectorAll('link').forEach(l => l.setAttribute('href', '/' + l.getAttribute('href')));
+  document.head.append(...doc.head.querySelectorAll('link,meta'));
+  document.body.append(...[...doc.body.childNodes].filter(n => n.nodeName !== 'SCRIPT'));
+  for (const s of doc.body.querySelectorAll('script[src]')) await new Promise(r => { const n = document.createElement('script'); n.src = '/' + s.getAttribute('src'); n.onload = r; document.body.append(n); });
+});
+</script>
+</body></html>

@@ -1,0 +1,8 @@
+node_modules/
+tools/package-lock.json
+tools/.geckodriver/
+tools/amo-keys.txt
+dist/
+*.png.tmp
+zen-results.png
+e2e-results.png

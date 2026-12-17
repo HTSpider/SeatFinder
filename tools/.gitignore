@@ -1,0 +1,5 @@
+node_modules/
+package-lock.json
+.geckodriver/
+zen-results.png
+e2e-results.png

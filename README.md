@@ -22,16 +22,15 @@ Click the orange seat any time to open it.
 
 ## Using it
 
-The home page works like a cinema website: the most-shown film at the top, then **Starting soon** (next 3 hours), **Popular this week**, **New releases**, and every film showing, with genre filters and a search box.
+The home page works like a cinema website: the most-shown film at the top, then **Starting soon** (next 3 hours) and every film showing, most-shown first, with genre buttons and a search box.
 
 - **Town centre / Greater Manchester** (top bar): Town centre is Vue Printworks and Odeon Great Northern. Greater Manchester adds Vue Quayside, Altrincham, Bury and Bolton, Odeon Trafford Centre and the Cineworlds (Didsbury, Ashton, Bolton), plus any other Odeon or Cineworld within 25 km.
-- Click a film, then:
-  1. **Pick a day** (the next 7 days; each shows how many times there are).
-  2. **Roughly when?** Morning, Afternoon, Evening, Late, or Any time.
-  3. **How many of you?** Use + and −. Then **Where do you like to sit?**: Anywhere, Front, Middle or Back, and Centre, Don't mind or Aisle. Times where you only fit somewhere else show in amber.
-- SeatFinder then checks every seat map for those times. Green ones have enough seats together, and the best spot is shown.
+- Click a film and it opens on today's times (or the next day it's on), with every seat map checked for you. Times that have already started are left out.
+- The buttons along the top change the **day** and the **time of day**.
+- On the left, **How many of you?** and **Where do you like to sit?**: Back, Middle, Front or Any, then Centre, Aisle or Any. You can also skip the front rows, or show only times that fit.
+- Green times have enough seats together. Times where you only fit somewhere else show in amber.
 - Click a time to see the **seat map** with your best seats lit up, then **Book** to go straight to it on the cinema's own site.
-- Changing the group size or front rows afterwards is instant: no new checking needed.
+- Changing the group size or where you sit is instant: no new checking needed.
 
 ## How it works, and being polite
 

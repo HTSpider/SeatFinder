@@ -126,7 +126,7 @@ async function loadWeek() {
         if (++fails >= 3) { note(`${CHAINS[chain].name} isn't answering right now, so some of its times are missing. Try again in a few minutes.`); return; }
       }
       done++;
-      setLoading(true, `Getting showtimes · ${d.i === 0 ? 'today' : d.dow}`);
+      setLoading(true, `Getting ${d.i === 0 ? 'today' : d.dow}'s times…`);
       renderSoon();
       await sleep(src.gap);
     }
@@ -232,7 +232,7 @@ function render() {
 function softRender() {
   const r = route();
   if (r.name === 'home') { const y = scrollY; render(); scrollTo(0, y); }
-  else if (r.name === 'film') { if (!$('#steps')) render(); else { renderSteps(); renderHeadIfMissing(r.key); } }
+  else if (r.name === 'film') { if (!$('#steps')) render(); else { renderSteps(); renderResults(); autoCheck(); } }
 }
 
 // ---------------------------------------------------------------------------
@@ -245,24 +245,16 @@ function visibleFilms() {
     .filter(x => x.shows.length && (!q || x.f.title.toLowerCase().includes(q)));
 }
 
-function posterEl(f, extra) {
-  return el('div', { class: 'pimg' },
-    f.poster ? el('img', { src: f.poster, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(genPoster(f)) }) : genPoster(f),
-    extra);
+function posterEl(f) {
+  return el('div', { class: 'pimg' }, f.poster ? el('img', { src: f.poster, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(genPoster(f)) }) : genPoster(f));
 }
 function genPoster(f) {
-  return el('div', { class: 'gen', style: `--h:${hue(f.title)}` }, el('i', {}, 'SeatFinder'), el('span', {}, f.title));
+  return el('div', { class: 'gen', style: `--h:${hue(f.title)}` }, el('span', {}, f.title));
 }
-function certEl(c) { return c ? el('span', { class: 'cert c' + String(c).toLowerCase().replace(/[^a-z0-9]/g, '') }, String(c).toUpperCase()) : null; }
 const filmHref = f => '#/film/' + encodeURIComponent(f.key);
 
-function card(f, opts = {}) {
-  return el('a', { class: 'poster-card', href: filmHref(f) },
-    posterEl(f, [opts.rank ? el('span', { class: 'rank' }, String(opts.rank)) : null,
-      opts.badge ? el('span', { class: 'badge' }, opts.badge) : null,
-      opts.soon ? el('div', { class: 'soon' }, opts.soon.time) : null]),
-    el('div', { class: 't' }, f.title),
-    el('div', { class: 'm' }, opts.meta || [f.cert ? String(f.cert).toUpperCase() : '', runtimeText(f.runtime)].filter(Boolean).join(' · ')));
+function card(f, meta) {
+  return el('a', { class: 'poster-card', href: filmHref(f) }, posterEl(f), el('div', { class: 't' }, f.title), el('div', { class: 'm' }, meta));
 }
 
 function renderHome(v) {
@@ -278,20 +270,14 @@ function renderHome(v) {
   const hf = heroPick.f;
   const cinemaCount = new Set(heroPick.shows.map(s => s.chain + s.cinemaId)).size;
 
-  // Hero
+  // The film with the most showings
   v.append(el('section', { class: 'hero' },
     el('div', { class: 'hero-bg' + (hf.banner ? '' : ' blur'), style: `background-image:url("${hf.banner || hf.poster || ''}")` }),
     el('div', { class: 'hero-in' },
-      hf.poster ? el('img', { class: 'hero-poster', src: hf.poster, alt: '' }) : null,
-      el('div', {},
-        el('span', { class: 'eyebrow' }, 'Most showings this week'),
-        el('h1', {}, hf.title),
-        el('div', { class: 'facts' }, certEl(hf.cert), hf.runtime ? el('span', {}, runtimeText(hf.runtime)) : null,
-          (hf.genres || []).length ? el('span', { class: 'dot-sep' }, hf.genres.slice(0, 3).join(', ')) : null,
-          el('span', { class: 'dot-sep' }, `${heroPick.shows.length} showings at ${cinemaCount} cinema${cinemaCount === 1 ? '' : 's'}`)),
-        hf.synopsis ? el('p', { style: 'margin-top:14px' }, hf.synopsis) : null,
-        el('div', { class: 'btns' },
-          el('a', { class: 'btn primary', href: filmHref(hf) }, 'Find seats', el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svgPath('M5 12h14M13 6l6 6-6 6'))))))));
+      el('h1', {}, hf.title),
+      el('div', { class: 'facts' }, hf.cert ? el('span', {}, String(hf.cert).toUpperCase()) : null, hf.runtime ? el('span', {}, runtimeText(hf.runtime)) : null,
+        el('span', {}, `${heroPick.shows.length} showings at ${cinemaCount} cinema${cinemaCount === 1 ? '' : 's'} this week`)),
+      el('a', { class: 'btn primary', href: filmHref(hf) }, 'Find seats'))));
 
   const wrap = el('div', { class: 'wrap' });
   v.append(wrap);
@@ -305,46 +291,35 @@ function renderHome(v) {
     if (next) soon.push({ f: x.f, s: next });
   }
   soon.sort((a, b) => SF.dayMinutes(a.s.time) - SF.dayMinutes(b.s.time));
-  if (soon.length) wrap.append(section('Starting soon', 'In the next 3 hours', el('div', { class: 'row' },
-    soon.slice(0, 14).map(({ f, s }) => card(f, { soon: { time: s.time }, meta: `${inMinutes(SF.dayMinutes(s.time) - now)} · ${CHAINS[s.chain].name} ${cinemaOf(s).name}` })))));
-
-  // Popular
-  wrap.append(section('Popular this week', 'Most showings near you', el('div', { class: 'row' },
-    popular.slice(0, 10).map((x, i) => card(x.f, { rank: i + 1, meta: `${x.shows.length} showings` })))));
-
-  // New releases
-  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 14);
-  const cut = cutoff.toISOString().slice(0, 10);
-  const fresh = films.filter(x => x.f.release && x.f.release >= cut).sort((a, b) => b.f.release.localeCompare(a.f.release));
-  if (fresh.length) wrap.append(section('New releases', 'Out in the last two weeks', el('div', { class: 'row' },
-    fresh.slice(0, 14).map(x => card(x.f, { badge: x.f.release >= today ? 'New' : null, meta: 'Released ' + new Date(x.f.release).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })))));
+  if (soon.length) wrap.append(section('Starting soon', null, el('div', { class: 'row' },
+    soon.slice(0, 14).map(({ f, s }) => card(f, `${s.time}, ${CHAINS[s.chain].name} ${cinemaOf(s).name}`)))));
 
   // All films, with genre filter
   const genres = new Map();
   for (const x of films) for (const g of x.f.genres || []) genres.set(g, (genres.get(g) || 0) + 1);
   const topGenres = ['All', ...[...genres.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(e => e[0])];
   if (!topGenres.includes(S.genre)) S.genre = 'All';
-  const shown = films.filter(x => S.genre === 'All' || (x.f.genres || []).includes(S.genre)).sort((a, b) => a.f.title.localeCompare(b.f.title));
-  wrap.append(section('Now showing', `${films.length} films`, [
-    topGenres.length > 2 ? el('div', { class: 'filters' }, topGenres.map(g => el('button', { type: 'button', class: 'pill', 'aria-pressed': String(g === S.genre), onclick: () => { S.genre = g; softRender(); } }, g))) : null,
-    el('div', { class: 'grid' }, shown.map(x => card(x.f, { meta: `${x.shows.length} showings this week` })))
-  ]));
+  const shown = films.filter(x => S.genre === 'All' || (x.f.genres || []).includes(S.genre)).sort((a, b) => b.shows.length - a.shows.length || a.f.title.localeCompare(b.f.title));
+  wrap.append(section('All films',
+    topGenres.length > 2 ? segEl(topGenres.map(g => [g, g]), S.genre, g => { S.genre = g; softRender(); }, 'Kind of film') : null,
+    el('div', { class: 'grid' }, shown.map(x => card(x.f, `${x.shows.length} showing${x.shows.length === 1 ? '' : 's'}`)))));
 }
 
-function section(title, sub, body) {
-  return el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', {}, title), sub ? el('span', { class: 'sub' }, sub) : null), body);
+function section(title, right, body) {
+  return el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', {}, title), right), body);
 }
-function inMinutes(m) { return m <= 0 ? 'Starting now' : m < 60 ? `In ${m} min` : `In ${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + 'm' : ''}`.trim(); }
-function svgPath(d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); return p; }
+// One choice out of a few, side by side.
+function segEl(opts, on, pick, name) {
+  return el('div', { class: 'seg', role: 'radiogroup', 'aria-label': name }, opts.map(([id, label, off]) =>
+    el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === on), disabled: !!off, onclick: () => pick(id) }, label)));
+}
 
 function skeletonHome() {
   const f = el('div');
-  f.append(el('section', { class: 'hero' }, el('div', { class: 'hero-bg skel', style: 'animation:shimmer 1.2s linear infinite' }),
-    el('div', { class: 'hero-in' }, el('div', {}, el('span', { class: 'eyebrow' }, 'Getting what\'s on'),
-      el('h1', {}, 'Finding films near you…'), el('p', {}, 'SeatFinder is reading this week\'s showtimes from the cinemas. It takes a few seconds the first time.')))));
+  f.append(el('section', { class: 'hero' }, el('div', { class: 'hero-bg skel' }), el('div', { class: 'hero-in' }, el('h1', {}, 'Finding films near you…'))));
   const row = el('div', { class: 'row' });
-  for (let i = 0; i < 8; i++) row.append(el('div', {}, el('div', { class: 'skel', style: 'aspect-ratio:2/3' }), el('div', { class: 'skel', style: 'height:12px;margin-top:10px;width:70%' })));
-  f.append(el('div', { class: 'wrap' }, section('Popular this week', '', row)));
+  for (let i = 0; i < 8; i++) row.append(el('div', {}, el('div', { class: 'skel', style: 'aspect-ratio:2/3' }), el('div', { class: 'skel', style: 'height:14px;margin-top:12px;width:70%' })));
+  f.append(el('div', { class: 'wrap' }, section('Starting soon', null, row)));
   return f;
 }
 
@@ -353,109 +328,74 @@ function skeletonHome() {
 function renderFilm(v, key) {
   const f = S.films.get(key);
   if (!f) {
-    v.append(el('div', { class: 'wrap' }, el('a', { class: 'back', href: '#/' }, '← All films'),
+    v.append(el('div', { class: 'wrap' }, el('a', { class: 'back', href: '#/' }, 'All films'),
       S.loading ? el('div', { class: 'empty' }, el('b', {}, 'Loading…'), 'Getting showtimes.') : el('div', { class: 'empty' }, el('b', {}, 'Film not found'), 'It may not be showing this week.')));
     return;
   }
-  if (S.pick.film !== key) { S.pick = { film: key, day: null, tod: 'any' }; S.open = null; S.showNoFit = false; }
-  v.append(el('section', { class: 'film-hero', id: 'filmHead' }, filmHead(f)));
-  v.append(el('div', { class: 'wrap wide' }, el('div', { class: 'book' }, el('aside', { class: 'steps', id: 'steps' }), el('section', { id: 'results' }))));
+  if (S.pick.film !== key) { S.pick = { film: key, day: todayIso(), tod: 'any' }; S.open = null; S.showNoFit = false; }
+  v.append(el('div', { class: 'book' },
+    el('aside', { class: 'side' }, el('a', { class: 'back', href: '#/' }, 'All films'), posterEl(f), el('div', {}, el('h1', {}, f.title),
+      el('div', { class: 'facts' }, [f.cert ? String(f.cert).toUpperCase() : '', runtimeText(f.runtime), (f.genres || []).slice(0, 2).join(', ')].filter(Boolean).map(x => el('span', {}, x)))),
+      el('div', { id: 'party' })),
+    el('section', { class: 'times' }, el('div', { class: 'when', id: 'steps' }), el('div', { id: 'results' }))));
   renderSteps();
   renderResults();
   scrollTo(0, 0);
+  autoCheck();
 }
-function renderHeadIfMissing() { }
 
-function filmHead(f) {
-  return [
-    el('div', { class: 'hero-bg' + (f.banner ? '' : ' blur'), style: `background-image:url("${f.banner || f.poster || ''}")` }),
-    el('div', { class: 'wrap wide' },
-      el('a', { class: 'back', href: '#/' }, '← All films'),
-      el('div', { class: 'film-top' },
-        el('div', { class: 'fposter' }, f.poster ? el('img', { src: f.poster, alt: '' }) : genPoster(f)),
-        el('div', {},
-          el('h1', {}, f.title),
-          el('div', { class: 'facts' }, certEl(f.cert), f.runtime ? el('span', {}, runtimeText(f.runtime)) : null,
-            (f.genres || []).length ? el('span', { class: 'dot-sep' }, f.genres.slice(0, 3).join(', ')) : null,
-            f.release ? el('span', { class: 'dot-sep' }, 'Released ' + new Date(f.release).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : null),
-          f.synopsis ? el('p', {}, f.synopsis) : null,
-          f.cast ? el('div', { class: 'cast' }, 'Starring ' + String(f.cast).split(',').slice(0, 4).join(', ')) : null)))
-  ];
+// The film opens on today, or the next day it's on. Seats are checked as the times come in, each showing once.
+function autoCheck() {
+  const f = S.films.get(S.pick.film);
+  if (!f) return;
+  const loaded = d => areaCinemas().every(c => S.loaded.has(ck(c) + '|' + d));
+  if (!S.pick.chosen && !filmShows(f, S.pick.day).length && loaded(S.pick.day)) {
+    const next = nextDays().find(d => d.iso > S.pick.day && filmShows(f, d.iso).length);
+    if (next) { S.pick.day = next.iso; renderSteps(); renderResults(); }
+  }
+  const todo = currentShows().filter(s => !s.error && !s.checkedAt && !s.pending);
+  if (todo.length) checkSeats(todo);
 }
 
 function filmShows(f, day) {
   const set = areaSet();
-  return [...f.shows.values()].filter(s => inArea(s, set) && (!day || s.date === day));
+  const today = todayIso(), now = nowMinutes();
+  return [...f.shows.values()].filter(s => inArea(s, set) && (!day || s.date === day) && (s.date !== today || SF.dayMinutes(s.time) >= now - 10));
 }
 
 function renderSteps() {
-  const box = $('#steps');
+  const box = $('#steps'), who = $('#party');
   const f = S.films.get(S.pick.film);
   if (!box || !f) return;
-  const days = nextDays();
-  const cins = areaCinemas();
-  const all = filmShows(f);
-  box.innerHTML = '';
+  const cins = areaCinemas(), all = filmShows(f), today = todayIso();
+  const pick = (k, v) => { S.pick[k] = v; S.pick.chosen = true; S.open = null; afterPick(); };
+  const dayShows = all.filter(s => s.date === S.pick.day);
+  box.replaceChildren(
+    segEl(nextDays().map(d => [d.iso, d.iso === today ? 'Today' : `${d.dow} ${d.day}`,
+      cins.every(c => S.loaded.has(ck(c) + '|' + d.iso)) && !all.some(s => s.date === d.iso)]), S.pick.day, d => pick('day', d), 'Day'),
+    segEl(TOD.map(t => [t.id, t.label, t.id !== 'any' && !dayShows.some(s => todOf(s) === t.id)])
+      .filter(t => t[0] !== 'morning' || !t[2] || S.pick.tod === 'morning'), S.pick.tod, t => pick('tod', t), 'Time of day'));
 
-  // 1. Day
-  box.append(el('div', { class: 'step' + (S.pick.day ? ' done' : '') },
-    el('div', { class: 'step-title' }, el('span', { class: 'n' }, '1'), 'Pick a day'),
-    el('div', { class: 'days' }, days.map(d => {
-      const n = all.filter(s => s.date === d.iso).length;
-      const loaded = cins.every(c => S.loaded.has(ck(c) + '|' + d.iso));
-      return el('button', { type: 'button', class: 'day' + (!loaded ? ' loading' : ''), disabled: loaded && !n, 'aria-pressed': String(S.pick.day === d.iso),
-        onclick: () => { S.pick.day = d.iso; S.open = null; S.showNoFit = false; afterPick(); } },
-        el('span', { class: 'dw' }, d.dow), el('span', { class: 'dd' }, String(d.day)), el('span', { class: 'dc' }, loaded ? (n ? `${n} time${n === 1 ? '' : 's'}` : 'None') : 'Loading'));
-    }))));
-
-  // 2. Rough time
-  const dayShows = S.pick.day ? all.filter(s => s.date === S.pick.day) : [];
-  box.append(el('div', { class: 'step' + (S.pick.day ? ' done' : '') },
-    el('div', { class: 'step-title' }, el('span', { class: 'n' }, '2'), 'Roughly when?'),
-    el('div', { class: 'times-of-day' }, TOD.map(t => {
-      const n = t.id === 'any' ? dayShows.length : dayShows.filter(s => todOf(s) === t.id).length;
-      return el('button', { type: 'button', class: 'tod' + (t.id === 'any' ? ' any' : ''), disabled: !!S.pick.day && !n, 'aria-pressed': String(S.pick.tod === t.id),
-        onclick: () => { S.pick.tod = t.id; S.open = null; afterPick(); } },
-        el('b', {}, t.label), el('span', {}, S.pick.day ? `${t.sub} · ${n} time${n === 1 ? '' : 's'}` : t.sub));
-    }))));
-
-  // 3. Party size
-  const ppl = el('div', { class: 'ppl', 'aria-hidden': 'true' });
-  for (let i = 0; i < S.settings.party; i++) ppl.append(el('i'));
-  box.append(el('div', { class: 'step done' },
-    el('div', { class: 'step-title' }, el('span', { class: 'n' }, '3'), 'How many of you?'),
+  const set = (k, v) => { S.settings[k] = v; save(); renderSteps(); renderResults(); };
+  who.replaceChildren(
+    el('h2', {}, 'How many of you?'),
     el('div', { class: 'party' },
-      el('button', { type: 'button', 'aria-label': 'One fewer', onclick: () => setParty(-1) }, '−'),
+      el('button', { type: 'button', 'aria-label': 'One fewer', disabled: S.settings.party <= 1, onclick: () => setParty(-1) }, '−'),
       el('output', { 'aria-live': 'polite' }, String(S.settings.party)),
-      el('button', { type: 'button', 'aria-label': 'One more', onclick: () => setParty(1) }, '+'),
-      ppl),
-    seatPrefs(),
-    el('label', { class: 'opt' }, 'Skip the very front',
-      el('select', { onchange: e => { S.settings.skipFront = +e.target.value; save(); renderResults(); } },
-        [0, 1, 2, 3, 4].map(n => el('option', { value: n, selected: n === S.settings.skipFront }, n ? `Skip first ${n} row${n > 1 ? 's' : ''}` : 'Any row'))))));
+      el('button', { type: 'button', 'aria-label': 'One more', onclick: () => setParty(1) }, '+')),
+    el('h2', {}, 'Where do you like to sit?'),
+    segEl([['back', 'Back'], ['middle', 'Middle'], ['front', 'Front'], ['any', 'Any']], S.settings.zone, z => set('zone', z), 'Rows'),
+    segEl([['centre', 'Centre'], ['aisle', 'Aisle'], ['any', 'Any']], S.settings.side, x => set('side', x), 'Side'),
+    el('label', { class: 'opt' }, 'Skip the front rows',
+      el('select', { onchange: e => set('skipFront', +e.target.value) },
+        [0, 1, 2, 3, 4].map(n => el('option', { value: n, selected: n === S.settings.skipFront }, n ? String(n) : 'None')))),
+    el('label', { class: 'opt' }, 'Only times that fit',
+      el('input', { type: 'checkbox', role: 'switch', checked: S.settings.onlyFits, onchange: e => set('onlyFits', e.target.checked) })));
 }
 
-const ZONE_WORD = { any: '', front: 'near the front', middle: 'in the middle', back: 'at the back' };
 // Where a block of seats actually is, in plain words.
 const rowsWord = d => d < 0.34 ? 'Front rows' : d < 0.67 ? 'Middle rows' : 'Back rows';
 const pref = () => ({ zone: S.settings.zone, side: S.settings.side });
-
-// "Where do you like to sit?": rows (front / middle / back) and side (centre / aisle).
-function seatPrefs() {
-  const seg = (key, opts) => el('div', { class: 'seg', role: 'radiogroup' }, opts.map(([id, label, pic]) =>
-    el('button', { type: 'button', role: 'radio', 'aria-checked': String(S.settings[key] === id),
-      onclick: () => { S.settings[key] = id; save(); renderSteps(); renderResults(); } },
-      pic ? zonePic(pic) : null, el('span', {}, label))));
-  return el('div', { class: 'prefs' },
-    el('div', { class: 'pref-label' }, 'Where do you like to sit?'),
-    seg('zone', [['any', 'Anywhere', 'any'], ['front', 'Front', 'front'], ['middle', 'Middle', 'middle'], ['back', 'Back', 'back']]),
-    seg('side', [['centre', 'Centre'], ['any', 'Don\'t mind'], ['aisle', 'Aisle']]));
-}
-// A tiny screen-and-rows picture with the chosen rows lit.
-function zonePic(z) {
-  const lit = { any: [0, 1, 2, 3, 4], front: [0, 1], middle: [2], back: [3, 4] }[z];
-  return el('i', { class: 'zpic', 'aria-hidden': 'true' }, el('b'), [0, 1, 2, 3, 4].map(r => el('u', { class: lit.includes(r) ? 'on' : '' })));
-}
 
 function setParty(d) {
   S.settings.party = Math.min(15, Math.max(1, S.settings.party + d));
@@ -467,7 +407,6 @@ function afterPick() {
   renderResults();
   const list = currentShows();
   if (list.length) checkSeats(list);
-  if (innerWidth <= 980) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function currentShows() {
@@ -488,30 +427,17 @@ function renderResults() {
   const box = $('#results');
   if (!box) return;
   box.innerHTML = '';
-  if (!S.pick.day) {
-    box.append(el('div', { class: 'pick-first' }, el('b', {}, 'Pick a day to see times'),
-      'Then choose roughly when, and SeatFinder checks every seat map for you.'));
-    return;
-  }
   const list = currentShows();
-  const tod = TOD.find(t => t.id === S.pick.tod);
   const n = S.settings.party;
   const vs = list.map(s => ({ s, v: verdict(s) }));
   const fits = vs.filter(x => x.v.cls === 'fit').length;
   const pend = vs.filter(x => x.v.cls === 'pending').length;
-
-  box.append(el('div', { class: 'results-head' },
-    el('h2', {}, `${fmtDay(S.pick.day)}${tod.id === 'any' ? '' : ' · ' + tod.label}`),
-    el('span', { class: 'sub' }, pend ? `Checking ${pend} seat map${pend === 1 ? '' : 's'}… · ` : '',
-      el('b', {}, String(fits)), ` of ${list.length} have ${n} seat${n === 1 ? '' : 's'} together${S.settings.zone === 'any' ? '' : ' ' + ZONE_WORD[S.settings.zone]}`),
-    el('span', { class: 'key' }, el('i', { class: 'k fit' }), 'Fits', el('i', { class: 'k near' }), 'Fits elsewhere',
-      S.settings.onlyFits ? null : [el('i', { class: 'k nofit' }), "Doesn't fit"],
-      el('label', { class: 'switch' },
-        el('input', { type: 'checkbox', checked: S.settings.onlyFits, onchange: e => { S.settings.onlyFits = e.target.checked; save(); renderResults(); } }),
-        el('span', { class: 'track' }), 'Only times that fit'))));
-
-  if (!list.length) { box.append(el('div', { class: 'pick-first' }, el('b', {}, 'No times then'), 'Try another time of day.')); return; }
-  if (!fits && !pend) box.append(el('div', { class: 'pick-first slim' }, el('b', {}, `No showings with ${n} together`), 'Try another time or day, or change where you like to sit.'));
+  if (!list.length) {
+    const waiting = !areaCinemas().every(c => S.loaded.has(ck(c) + '|' + S.pick.day)) && S.loading;
+    box.append(el('div', { class: 'empty' }, el('b', {}, waiting ? 'Getting times…' : S.pick.tod === 'any' ? 'No more times that day' : 'No times then')));
+    return;
+  }
+  if (!fits && !pend) box.append(el('p', { class: 'nofits' }, `No showing has ${n} together where you like to sit.`));
 
   // Group by cinema: the cinemas with the most matches first.
   const groups = new Map();
@@ -528,18 +454,14 @@ function renderResults() {
     hidden += all.length - g.length;
     if (!g.length) continue;
     const s0 = g[0].s, c = cinemaOf(s0);
-    const gf = g.filter(x => x.v.cls === 'fit').length;
     const tiles = el('div', { class: 'tiles' }, g.sort((A, B) => SF.dayMinutes(A.s.time) - SF.dayMinutes(B.s.time)).map(x => tile(x.s, x.v)));
     const open = g.find(x => x.s.key === S.open);
-    box.append(el('section', { class: 'cinema-block' },
-      el('div', { class: 'cinema-head', style: `--c:${CHAINS[s0.chain].color}` },
-        el('span', { class: 'cdot' }), el('b', {}, `${CHAINS[s0.chain].name} ${c.name}`),
-        el('span', { class: 'sub' }, `${gf} of ${all.length} fit`)),
+    box.append(el('section', { class: 'cinema-block' }, el('h2', {}, `${CHAINS[s0.chain].name} ${c.name}`),
       tiles,
       open ? detail(open.s, open.v) : null));
   }
-  if (hidden) box.append(el('div', { class: 'hidden-note' }, `${hidden} time${hidden === 1 ? '' : 's'} without ${n} seats together hidden · `,
-    el('button', { type: 'button', class: 'toggle-link', onclick: () => { S.settings.onlyFits = false; save(); renderResults(); } }, 'Show them')));
+  if (hidden) box.append(el('button', { type: 'button', class: 'btn', onclick: () => { S.settings.onlyFits = false; save(); renderSteps(); renderResults(); } },
+    `Show ${hidden} more that ${hidden === 1 ? "doesn't" : "don't"} fit`));
 }
 
 function tile(s, v) {
@@ -547,12 +469,10 @@ function tile(s, v) {
   const first = !seenTiles.has(s.key); seenTiles.add(s.key);
   const short = v.cls === 'fit' && s.result ? (s.result.max >= 20 ? 'Plenty of seats' : `${s.result.max} together`) : v.text;
   return el('button', { type: 'button', class: `tile ${v.cls}${open ? ' open' : ''}`, style: first ? '' : 'animation:none', 'aria-expanded': String(open),
-    title: [s.screen, ...s.tags, v.sub].filter(Boolean).join(' · '),
     onclick: () => { S.open = open ? null : s.key; S.openShown = null; renderResults(); } },
     el('span', { class: 't-time' }, s.time),
     el('span', { class: 't-verdict' }, short),
-    el('span', { class: 't-meta' }, s.tags.length ? s.tags.slice(0, 2).map(shortTag).join(' · ') : (s.screen || '')),
-    s.grid ? el('span', { class: 't-bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` })) : el('span', { class: 't-bar', style: 'visibility:hidden' }));
+    s.tags.length ? el('span', { class: 't-meta' }, s.tags.slice(0, 2).map(shortTag).join(', ')) : null);
 }
 const shortTag = t => t.replace(/ultra lux and lux/i, 'Lux').replace(/infinity vision/i, 'Infinity').replace(/dolby cinema/i, 'Dolby').replace(/recliners?/i, 'Recliner');
 
@@ -563,14 +483,14 @@ function detail(s, v) {
   S.openShown = s.key;
   const side = el('div', { class: 'detail-side' },
     el('div', { class: 'd-time' }, s.time, s.endTime && s.endTime !== s.time ? el('small', {}, 'ends ' + s.endTime) : null),
-    el('div', { class: 'd-info' }, s.screen ? el('span', {}, s.screen) : null, s.tags.map(t => el('span', { class: 'tag' }, t))),
+    el('div', { class: 'd-info' }, [s.screen, ...s.tags].filter(Boolean).join(', ')),
     el('div', { class: 'd-verdict' }, v.text),
     a ? el('p', { class: 'more-sum' }, a.fits && a.best
       ? [a.fitsPref ? `Best spot for ${S.settings.party}: ` : `${rowsWord(a.best.depth)} only. Best there: `, el('b', {}, `row ${a.best.row}, seats ${a.best.seats.join(', ')}`)]
       : ['Most seats together: ', el('b', {}, String(a.max)), a.maxRow ? ` (row ${a.maxRow})` : '']) : null,
-    s.grid ? el('div', { class: 'busy' }, `${Math.round(s.busy * 100)}% full · ${a ? a.free : 0} seats free`, el('div', { class: 'bar' }, el('i', { style: `width:${Math.max(4, s.busy * 100)}%` }))) : null,
-    el('a', { class: 'btn primary', href: s.url, target: '_blank', rel: 'noopener' }, `Book at ${CHAINS[s.chain].name}`, el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svgPath('M7 17 17 7M9 7h8v8'))),
-    el('span', { class: 'note' }, (s.price ? 'From ' + s.price + ' · ' : '') + 'seats change fast; the booking page has the final say.'));
+    s.grid ? el('div', { class: 'busy' }, `${Math.round(s.busy * 100)}% full, ${a ? a.free : 0} seats free`) : null,
+    el('a', { class: 'btn primary', href: s.url, target: '_blank', rel: 'noopener' }, `Book at ${CHAINS[s.chain].name}`),
+    s.price ? el('span', { class: 'note' }, 'From ' + s.price) : null);
   node.append(side, s.grid ? seatMap(s.grid, a) : el('div', { class: 'map nomap' }, s.pending ? 'Checking seats…' : 'No seat map for this one.'));
   return node;
 }
@@ -578,16 +498,16 @@ function detail(s, v) {
 function seatMap(g, a) {
   const width = g.maxCol - g.minCol + 1;
   const rw = ($('#results') || document.body).clientWidth;
-  const room = Math.min(760, rw > 900 ? rw - 340 : rw - 60);
-  const sz = Math.max(6, Math.min(16, Math.floor(room / width) - 2));
+  const room = Math.min(1000, rw > 900 ? rw - 480 : rw - 60);
+  const sz = Math.max(6, Math.min(26, Math.floor(room / width) - 3));
   const best = new Set(a && a.best ? a.best.cols.map(col => a.best.row + '|' + col) : []);
-  const map = el('div', { class: 'map', style: `--sz:${sz}px` }, el('div', { class: 'screen' }, 'SCREEN'));
+  const map = el('div', { class: 'map', style: `--sz:${sz}px` }, el('div', { class: 'screen' }, 'Screen'));
   g.rows.forEach((r, ri) => {
     const cells = el('div', { class: 'cells', style: `grid-template-columns:repeat(${width}, var(--sz))` });
     const byCol = new Map(r.seats.map(x => [x.col, x]));
     for (let col = g.minCol; col <= g.maxCol; col++) {
       const seat = byCol.get(col);
-      cells.append(seat ? el('span', { class: 'seat ' + (best.has(r.label + '|' + col) ? 'B' : seat.s), title: seat.label + (seat.area ? ' · ' + seat.area : '') }) : el('span'));
+      cells.append(seat ? el('span', { class: 'seat ' + (best.has(r.label + '|' + col) ? 'B' : seat.s), title: seat.label + (seat.area ? ', ' + seat.area : '') }) : el('span'));
     }
     map.append(el('div', { class: 'mrow' + (ri < S.settings.skipFront ? ' skipped' : '') + (S.settings.zone !== 'any' && SF.inZone(g, ri, S.settings.zone) ? ' zone' : '') }, el('span', { class: 'rl' }, r.label), cells, el('span', { class: 'rl' }, r.label)));
   });

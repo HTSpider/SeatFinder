@@ -56,7 +56,8 @@ const ck = c => c.chain + ':' + c.id;
 const cinemaOf = s => allCinemas().find(c => c.chain === s.chain && c.id === s.cinemaId) || { name: s.cinemaId, chain: s.chain };
 const hue = t => [...t].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7);
 const runtimeText = m => m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '';
-const nowMinutes = () => { const d = new Date(); return SF.dayMinutes(`${d.getHours()}:${d.getMinutes()}`); };
+// Plain minutes since midnight: the date has moved on too, so today's times are all still to come.
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 function areaCinemas() {
   return allCinemas().filter(c => S.settings.area === 'all' || SF.distanceKm(CENTRE, c) <= TOWN_KM);

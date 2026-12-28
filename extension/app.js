@@ -191,6 +191,14 @@ async function checkSeats(list) {
   scheduleClose();
 }
 
+// Seats move while the page sits open, so a time is looked at again when you open it or come back to it.
+// checkSeats leaves anything under 3 minutes old alone.
+function recheck(s) { if (s.date >= todayIso()) checkSeats([s]); }
+function cameBack() {
+  const s = !document.hidden && route().name === 'film' && currentShows().find(x => x.key === S.open);
+  if (s && s.checkedAt && !s.error) recheck(s);
+}
+
 function verdict(s) {
   if (s.pending) return { cls: 'pending', text: 'Checking…' };
   if (s.soldOutFlag) return { cls: 'nofit', text: 'Sold out' };
@@ -469,7 +477,7 @@ function tile(s, v) {
   const first = !seenTiles.has(s.key); seenTiles.add(s.key);
   const short = v.cls === 'fit' && s.result ? (s.result.max >= 20 ? 'Plenty of seats' : `${s.result.max} together`) : v.text;
   return el('button', { type: 'button', class: `tile ${v.cls}${open ? ' open' : ''}`, style: first ? '' : 'animation:none', 'aria-expanded': String(open),
-    onclick: () => { S.open = open ? null : s.key; S.openShown = null; renderResults(); } },
+    onclick: () => { S.open = open ? null : s.key; S.openShown = null; renderResults(); if (!open) recheck(s); } },
     el('span', { class: 't-time' }, s.time),
     el('span', { class: 't-verdict' }, short),
     s.tags.length ? el('span', { class: 't-meta' }, s.tags.slice(0, 2).map(shortTag).join(', ')) : null);
@@ -549,6 +557,7 @@ function askAccess() {
   };
   $('#search').oninput = e => { S.query = e.target.value; if (route().name !== 'home') location.hash = '#/'; else softRender(); };
   addEventListener('hashchange', render);
+  document.addEventListener('visibilitychange', cameBack);
   addEventListener('beforeunload', () => closeWorkers());
 
   renderArea();

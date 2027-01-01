@@ -197,7 +197,7 @@ async function checkSeats(list) {
 function recheck(s) { if (s.date >= todayIso()) checkSeats([s]); }
 function cameBack() {
   if (!document.hidden && S.week && S.week !== todayIso()) { newDay(); return; }
-  const s =!document.hidden && route().name === 'film' && currentShows().find(x => x.key === S.open);
+  const s = !document.hidden && route().name === 'film' && currentShows().find(x => x.key === S.open);
   if (s && s.checkedAt && !s.error) recheck(s);
 }
 // The page was left open since another day: finished days go, and the week and its seats are looked at again.

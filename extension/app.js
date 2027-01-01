@@ -106,7 +106,7 @@ async function loadWeek() {
   const days = nextDays();
   const byChain = {};
   for (const c of areaCinemas()) (byChain[c.chain] ||= []).push(c);
-  S.loading = true; S.sitesChanged = false;
+  S.loading = true; S.sitesChanged = false; S.week = days[0].iso;
   setLoading(true, 'Getting showtimes…');
   let done = 0, total = 0;
   await Promise.all(Object.entries(byChain).map(async ([chain, list]) => {
@@ -196,8 +196,22 @@ async function checkSeats(list) {
 // checkSeats leaves anything under 3 minutes old alone.
 function recheck(s) { if (s.date >= todayIso()) checkSeats([s]); }
 function cameBack() {
+  if (!document.hidden && S.week && S.week !== todayIso()) { newDay(); return; }
   const s = !document.hidden && route().name === 'film' && currentShows().find(x => x.key === S.open);
   if (s && s.checkedAt && !s.error) recheck(s);
+}
+// The page was left open since another day: finished days go, and the week and its seats are looked at again.
+function newDay() {
+  const today = todayIso();
+  for (const f of S.films.values()) for (const [k, s] of f.shows) {
+    if (s.date < today) f.shows.delete(k);
+    else { s.grid = null; s.checkedAt = 0; s.error = null; }
+  }
+  S.loaded.clear();
+  if (S.pick.day && S.pick.day < today) { S.pick.day = today; S.pick.chosen = false; S.open = null; }
+  loadWeek();
+  if (route().name === 'home') softRender();
+  else { renderSteps(); renderResults(); }   // seats are checked as the times come in
 }
 
 function verdict(s) {

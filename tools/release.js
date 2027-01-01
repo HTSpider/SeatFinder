@@ -57,6 +57,6 @@ if (!exists) retry(() => run('gh', ['release', 'create', tag, path.join('dist', 
 list.push({ version, update_link: `https://github.com/${repo}/releases/download/${tag}/${asset}` });
 fs.writeFileSync(updatesPath, JSON.stringify(updates, null, 2) + '\n');
 run('git', ['add', '-A']);
-if (out('git', ['status', '--porcelain'])) run('git', ['commit', '-m', `Release ${version}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`]);
+if (out('git', ['status', '--porcelain'])) run('git', ['commit', '-m', `Release ${version}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`]);
 retry(() => run('git', ['push']));
 console.log(`\nDone. Install link (first time only): https://github.com/${repo}/releases/download/${tag}/${asset}`);

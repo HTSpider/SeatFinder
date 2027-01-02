@@ -101,6 +101,8 @@ function addShowings(list, date) {
   }
 }
 
+// Only what's missing is asked for again.
+const again = { label: 'Try again', run: () => { $('#notes').innerHTML = ''; loadWeek(); softRender(); } };
 async function loadWeek() {
   const run = ++S.loadRun;
   const days = nextDays();
@@ -115,7 +117,7 @@ async function loadWeek() {
     for (const d of days) for (const c of list) if (!S.loaded.has(ck(c) + '|' + d.iso)) todo.push([c, d]);
     if (!todo.length) return;
     total += todo.length;
-    try { await src.prepare(note); } catch (e) { note(`${CHAINS[chain].name}: ${e.message}`); return; }
+    try { await src.prepare(note); } catch (e) { note(`${CHAINS[chain].name}: ${e.message}`, '', again); return; }
     let fails = 0;
     for (const [c, d] of todo) {
       if (run !== S.loadRun) return;
@@ -124,7 +126,7 @@ async function loadWeek() {
         S.loaded.add(ck(c) + '|' + d.iso);
         fails = 0;
       } catch (e) {
-        if (++fails >= 3) { note(`${CHAINS[chain].name} isn't answering right now, so some of its times are missing. Try again in a few minutes.`); return; }
+        if (++fails >= 3) { note(`${CHAINS[chain].name} isn't answering right now, so some of its times are missing. Try again in a few minutes.`, '', again); return; }
       }
       done++;
       setLoading(true, `Getting ${d.i === 0 ? 'today' : d.dow}'s times…`);
@@ -283,7 +285,7 @@ function card(f, meta) {
 function renderHome(v) {
   const films = visibleFilms();
   if (!films.length) {
-    if (S.loading || !S.loaded.size) { v.append(skeletonHome()); return; }
+    if (S.loading || !S.loadRun) { v.append(skeletonHome()); return; }
     v.append(el('div', { class: 'wrap' }, el('div', { class: 'empty' }, el('b', {}, S.query ? 'No films match that search' : 'Nothing found'),
       S.query ? 'Try another name.' : 'The cinemas may not be answering. Try again in a few minutes, or switch to Greater Manchester.')));
     return;

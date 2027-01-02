@@ -21,6 +21,10 @@
         {
           "version": "1.7.2",
           "update_link": "https://github.com/HTSpider/SeatFinder/releases/download/v1.7.2/seatfinder-1.7.2.xpi"
+        },
+        {
+          "version": "1.7.3",
+          "update_link": "https://github.com/HTSpider/SeatFinder/releases/download/v1.7.3/seatfinder-1.7.3.xpi"
         }
       ]
     }

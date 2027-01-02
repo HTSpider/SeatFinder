@@ -236,8 +236,10 @@ async function refreshSites(chain, api) {
     .filter(s => s.location && SF.distanceKm(CENTRE, { lat: s.location.latitude, lon: s.location.longitude }) <= RADIUS_KM)
     .map(s => ({ chain, id: String(s.id), name: (s.name && s.name.text) || s.id, lat: s.location.latitude, lon: s.location.longitude }));
   if (list.length) {
+    // Only a list that really differs counts: loadWeek starts again on a change, so the same list would loop.
+    const changed = JSON.stringify(list) !== JSON.stringify(siteLists[chain]);
     siteLists[chain] = list;
     await chrome.storage.local.set({ ['sites:' + chain]: { at: Date.now(), list } });
-    onSitesChanged();
+    if (changed) onSitesChanged();
   }
 }
